@@ -9,7 +9,7 @@ The worker listens to Twitch EventSub over websocket:
 
 Additionally, messages from a configured WhatsApp channel (text and voice) are run through the same prediction pipeline (`source: whatsapp`).
 
-Prediction extraction runs as a small tool-calling agent (`ai/engine.go`): the model sees the current upcoming predictions plus the new input and maintains the table through validated tools (`upsert_prediction`, `clear_day`, `get_upcoming_predictions`). Every write is validated in Go (day must be within -1/+14 days of the input, times parsed, confidence clamped) and every attempt is stored in `prediction_runs` for auditing/replays. On hard failure of `OPENAI_MODEL` it escalates once to `OPENAI_ESCALATION_MODEL`.
+Prediction extraction runs as a small tool-calling agent (`ai/engine.go`): the model sees the current upcoming predictions plus the new input and maintains the table through validated tools (`upsert_prediction`, `clear_day`, `get_upcoming_predictions`). Every write is validated in Go (day must be within -1/+14 days of the input, times parsed, confidence clamped) and every attempt is stored in `prediction_runs` for auditing/replays. The primary model is `OPENAI_MODEL` (default `gpt-6-luna`, sent with `reasoning_effort: none` because Luna only takes tool calls on Chat Completions that way). On hard failure it escalates once to `OPENAI_ESCALATION_MODEL`.
 
 Predictions are upserted per calendar day (Europe/Berlin): a newer announcement replaces the older one for the same day. Rows with `source = 'manual'` (edited via the website admin) are never overwritten by automated sources — enforced at the SQL layer, so no model output can bypass it. Predictions carry a confidence score and the verbatim quote (incl. VOD timestamp) they are based on.
 

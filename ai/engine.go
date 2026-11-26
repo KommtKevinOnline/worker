@@ -91,11 +91,32 @@ func NewOpenAIClient() Completer {
 	return openai.NewClient(os.Getenv("OPENAI_CHATGPT_TOKEN"))
 }
 
+const defaultPrimaryModel = "gpt-6-luna"
+
 func primaryModel() string {
 	if m := os.Getenv("OPENAI_MODEL"); m != "" {
 		return m
 	}
-	return openai.GPT5Nano
+	return defaultPrimaryModel
+}
+
+// reasoningEffort applies only to the primary model: the escalation model may
+// belong to an older family that rejects the same value.
+func reasoningEffort(model string) string {
+	if model != primaryModel() {
+		return ""
+	}
+
+	if effort := os.Getenv("OPENAI_REASONING_EFFORT"); effort != "" {
+		return effort
+	}
+
+	// GPT-6 Luna only accepts tool calls on Chat Completions without reasoning.
+	if model == defaultPrimaryModel {
+		return "none"
+	}
+
+	return ""
 }
 
 func escalationModel() string {
@@ -172,9 +193,10 @@ func runLoop(ctx context.Context, completer Completer, store Store, input Input,
 
 	for turn := 0; turn < maxTurns; turn++ {
 		resp, err := completer.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
-			Model:    model,
-			Messages: messages,
-			Tools:    toolDefinitions(),
+			Model:           model,
+			Messages:        messages,
+			Tools:           toolDefinitions(),
+			ReasoningEffort: reasoningEffort(model),
 		})
 
 		if err != nil {

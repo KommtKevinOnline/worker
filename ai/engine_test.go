@@ -48,12 +48,14 @@ type fakeCompleter struct {
 	errs      []error
 	calls     int
 	models    []string
+	efforts   []string
 }
 
 func (c *fakeCompleter) CreateChatCompletion(_ context.Context, req openai.ChatCompletionRequest) (openai.ChatCompletionResponse, error) {
 	i := c.calls
 	c.calls++
 	c.models = append(c.models, req.Model)
+	c.efforts = append(c.efforts, req.ReasoningEffort)
 
 	if i < len(c.errs) && c.errs[i] != nil {
 		return openai.ChatCompletionResponse{}, c.errs[i]
@@ -265,5 +267,28 @@ func TestRunPredictionNoToolsMeansNoWrites(t *testing.T) {
 	}
 	if outcome.FinalText == "" {
 		t.Errorf("expected final text")
+	}
+}
+
+func TestRunPredictionSendsReasoningEffortToPrimaryOnly(t *testing.T) {
+	t.Setenv("OPENAI_MODEL", "")
+	t.Setenv("OPENAI_ESCALATION_MODEL", "gpt-5-mini")
+	t.Setenv("OPENAI_REASONING_EFFORT", "")
+
+	input, loc := testInput(t)
+	completer := &fakeCompleter{
+		errs:      []error{errors.New("boom"), nil},
+		responses: []openai.ChatCompletionResponse{{}, textResponse("Keine Ansage enthalten.")},
+	}
+
+	if _, err := RunPrediction(context.Background(), completer, &fakeStore{}, input, loc); err != nil {
+		t.Fatal(err)
+	}
+
+	if completer.models[0] != "gpt-6-luna" || completer.efforts[0] != "none" {
+		t.Errorf("primary call: model %q effort %q", completer.models[0], completer.efforts[0])
+	}
+	if completer.models[1] != "gpt-5-mini" || completer.efforts[1] != "" {
+		t.Errorf("escalation call: model %q effort %q", completer.models[1], completer.efforts[1])
 	}
 }
